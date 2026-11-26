@@ -1,0 +1,1795 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>WorkMix Audio - Reproductor Multimedia Offline</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Librería jsmediatags para leer carátulas pequeñas incrustadas, álbumes y artistas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
+    <!-- Iconos Phosphor -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            DEFAULT: '#1DB954',
+                            dark: '#15803d',
+                            light: '#22c55e',
+                            accent: '#10b981'
+                        },
+                        surface: {
+                            950: '#050507',
+                            900: '#09090b',
+                            800: '#121216',
+                            700: '#18181d',
+                            600: '#27272e'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Ocultar barras de desplazamiento manteniendo desplazamiento fluido táctil */
+        ::-webkit-scrollbar {
+            width: 3px;
+            height: 3px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 10px;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Estilo personalizado para los controles deslizantes */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 4px;
+            border-radius: 2px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #ffffff;
+            margin-top: -4.5px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+        }
+
+        /* Animación suave para portada en reproducción */
+        @keyframes pulse-slow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.025); }
+        }
+        .playing-pulse {
+            animation: pulse-slow 3.5s infinite ease-in-out;
+        }
+
+        /* Transición suave para hojas modales */
+        .player-sheet {
+            transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+        }
+    </style>
+</head>
+<body class="bg-surface-900 text-white font-sans antialiased select-none overflow-hidden h-screen flex flex-col">
+
+    <!-- Notificación Flotante (Toast) -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-surface-600/95 backdrop-blur-md text-white px-4 py-2.5 rounded-full shadow-2xl border border-white/10 text-xs font-semibold flex items-center gap-2 transition-all duration-300 opacity-0 pointer-events-none translate-y-[-20px]">
+        <i id="toast-icon" class="ph-fill ph-check-circle text-brand text-base"></i>
+        <span id="toast-msg">Mensaje</span>
+    </div>
+
+    <!-- Inputs ocultos para cargar Música, Carpetas y Videos del teléfono -->
+    <input type="file" id="audio-file-input" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" multiple class="hidden">
+    <input type="file" id="folder-file-input" webkitdirectory directory multiple class="hidden">
+    <input type="file" id="video-file-input" accept="video/*,.mp4,.mkv,.webm,.mov" multiple class="hidden">
+
+    <!-- CABECERA SUPERIOR CON LOGO DE MARCA WORKMIX -->
+    <header class="px-4 pt-4 pb-2.5 bg-gradient-to-b from-surface-800 to-surface-900 shrink-0 border-b border-white/5">
+        <div class="flex items-center justify-between">
+            <!-- Logo Exclusivo WorkMix -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-brand to-emerald-700 flex items-center justify-center shadow-lg shadow-brand/25 shrink-0 border border-white/15">
+                    <!-- Emblema SVG WorkMix (W + M fusionadas en onda sonora) -->
+                    <svg class="w-6 h-6 text-black" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M4 10L8.5 23L13 13L16 19L19 13L23.5 23L28 10" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="16" cy="7" r="2.2" fill="currentColor"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <h1 class="text-base font-extrabold tracking-tight leading-none">WorkMix</h1>
+                        <span class="text-[9px] font-extrabold uppercase tracking-wider bg-brand/20 text-brand px-1.5 py-0.5 rounded">Audio</span>
+                    </div>
+                    <p class="text-[10px] text-zinc-400 mt-0.5 font-medium">Sin anuncios • 100% Offline</p>
+                </div>
+            </div>
+
+            <!-- Botón de Carga Rápida -->
+            <div class="flex items-center gap-1.5">
+                <button onclick="triggerFileUpload()" class="bg-brand hover:bg-brand-light active:scale-95 transition text-black font-bold text-xs px-3 py-2 rounded-full flex items-center gap-1 shadow-md">
+                    <i class="ph-bold ph-plus text-sm"></i>
+                    <span>Cargar</span>
+                </button>
+                <button onclick="switchTab('settings')" class="w-9 h-9 rounded-full bg-surface-700 hover:bg-surface-600 flex items-center justify-center text-zinc-300 active:scale-90 transition" title="Ajustes y Soporte">
+                    <i class="ph-bold ph-gear text-lg"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- BARRA DE PESTAÑAS SUPERIORES DESLIZABLES -->
+        <div id="top-category-bar" class="flex items-center gap-2 overflow-x-auto no-scrollbar pt-3 pb-1">
+            <button onclick="selectCategory('canciones')" data-cat="canciones" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-bold bg-brand text-black shrink-0 transition">Canciones</button>
+            <button onclick="selectCategory('videos')" data-cat="videos" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-700 text-zinc-300 shrink-0 transition">Videos</button>
+            <button onclick="selectCategory('artistas')" data-cat="artistas" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-700 text-zinc-300 shrink-0 transition">Artistas</button>
+            <button onclick="selectCategory('albumes')" data-cat="albumes" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-700 text-zinc-300 shrink-0 transition">Álbumes</button>
+            <button onclick="selectCategory('carpetas')" data-cat="carpetas" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-700 text-zinc-300 shrink-0 transition">Carpetas</button>
+            <button onclick="selectCategory('favoritos')" data-cat="favoritos" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-700 text-zinc-300 shrink-0 transition">Favoritos</button>
+            <button onclick="selectCategory('listas')" data-cat="listas" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-700 text-zinc-300 shrink-0 transition">Listas de reproducción</button>
+            <button onclick="selectCategory('recientes')" data-cat="recientes" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-700 text-zinc-300 shrink-0 transition">Reciente</button>
+        </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main id="main-scroll" class="flex-1 overflow-y-auto px-4 pb-36 pt-3">
+
+        <!-- =========================================================
+             SECCIÓN PRINCIPAL DE BIBLIOTECA (DINÁMICA SEGÚN PESTAÑA)
+             ========================================================= -->
+        <section id="view-library" class="space-y-4">
+
+            <!-- Barra de búsqueda contextual -->
+            <div id="search-bar-wrapper" class="relative">
+                <i class="ph ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 text-base"></i>
+                <input type="text" id="search-input" oninput="handleSearch()" placeholder="Buscar en tu biblioteca WorkMix..." class="w-full bg-surface-800 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-xs text-white placeholder-zinc-400 focus:outline-none focus:border-brand transition">
+            </div>
+
+            <!-- SUBVISTA A: CANCIONES -->
+            <div id="subview-canciones" class="space-y-3">
+                <div class="flex items-center justify-between bg-gradient-to-r from-emerald-950/80 to-surface-800 border border-white/10 rounded-2xl p-3.5">
+                    <div>
+                        <h2 class="text-sm font-bold">Todas tus canciones (<span id="song-count">0</span>)</h2>
+                        <p class="text-[11px] text-zinc-400">Reproducción aleatoria instantánea sin internet</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="triggerFolderUpload()" class="w-9 h-9 rounded-full bg-white/10 text-white flex items-center justify-center active:scale-90 transition" title="Cargar carpeta completa">
+                            <i class="ph-bold ph-folder-open text-base"></i>
+                        </button>
+                        <button onclick="playRandomAll()" class="bg-brand text-black font-bold text-xs px-3.5 py-2 rounded-full flex items-center gap-1.5 shadow-lg shadow-brand/20 active:scale-95 transition">
+                            <i class="ph-fill ph-shuffle text-base"></i>
+                            <span>Aleatorio</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="songs-list" class="space-y-2">
+                    <!-- Lista de canciones -->
+                </div>
+            </div>
+
+            <!-- SUBVISTA B: VIDEOS LOCALES -->
+            <div id="subview-videos" class="hidden space-y-3">
+                <div class="flex items-center justify-between bg-surface-800 border border-white/10 rounded-2xl p-3.5">
+                    <div>
+                        <h2 class="text-sm font-bold">Videos del Teléfono (<span id="video-count">0</span>)</h2>
+                        <p class="text-[11px] text-zinc-400">Reproduce tus videos descargados sin anuncios</p>
+                    </div>
+                    <button onclick="triggerVideoUpload()" class="bg-brand text-black font-bold text-xs px-3.5 py-2 rounded-full flex items-center gap-1.5 active:scale-95 transition">
+                        <i class="ph-bold ph-video-camera text-base"></i>
+                        <span>Cargar Videos</span>
+                    </button>
+                </div>
+                <div id="videos-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Lista de videos -->
+                </div>
+            </div>
+
+            <!-- SUBVISTA C: ARTISTAS -->
+            <div id="subview-artistas" class="hidden space-y-2.5">
+                <h2 class="text-sm font-bold text-zinc-300 px-1">Artistas en tu dispositivo</h2>
+                <div id="artists-list" class="space-y-2.5"></div>
+            </div>
+
+            <!-- SUBVISTA D: ÁLBUMES -->
+            <div id="subview-albumes" class="hidden space-y-2.5">
+                <h2 class="text-sm font-bold text-zinc-300 px-1">Álbumes organizados</h2>
+                <div id="albums-grid" class="grid grid-cols-2 gap-3"></div>
+            </div>
+
+            <!-- SUBVISTA E: CARPETAS -->
+            <div id="subview-carpetas" class="hidden space-y-3">
+                <div class="flex items-center justify-between bg-surface-800 border border-white/10 rounded-2xl p-3.5">
+                    <div>
+                        <h2 class="text-sm font-bold">Carpetas de Música</h2>
+                        <p class="text-[11px] text-zinc-400">Selecciona una carpeta entera de tu teléfono</p>
+                    </div>
+                    <button onclick="triggerFolderUpload()" class="bg-brand text-black font-bold text-xs px-3.5 py-2 rounded-full flex items-center gap-1.5 active:scale-95 transition">
+                        <i class="ph-bold ph-folder-plus text-base"></i>
+                        <span>Abrir Carpeta</span>
+                    </button>
+                </div>
+                <div id="folders-list" class="space-y-2.5"></div>
+            </div>
+
+            <!-- SUBVISTA F: FAVORITOS -->
+            <div id="subview-favoritos" class="hidden space-y-3">
+                <div class="flex items-center justify-between px-1">
+                    <h2 class="text-sm font-bold flex items-center gap-1.5">
+                        <i class="ph-fill ph-heart text-rose-500"></i> Tus Favoritos (<span id="fav-count">0</span>)
+                    </h2>
+                    <button onclick="playFavoritesRandom()" class="text-xs text-brand font-bold flex items-center gap-1">
+                        <i class="ph-bold ph-shuffle"></i> Aleatorio
+                    </button>
+                </div>
+                <div id="favorites-list" class="space-y-2"></div>
+            </div>
+
+            <!-- SUBVISTA G: LISTAS DE REPRODUCCIÓN -->
+            <div id="subview-listas" class="hidden space-y-3">
+                <div class="flex items-center justify-between bg-surface-800 border border-white/10 rounded-2xl p-3.5">
+                    <div>
+                        <h2 class="text-sm font-bold">Mis Listas de Reproducción</h2>
+                        <p class="text-[11px] text-zinc-400">Crea colecciones personalizadas a tu gusto</p>
+                    </div>
+                    <button onclick="openCreatePlaylistModal()" class="bg-brand text-black font-bold text-xs px-3.5 py-2 rounded-full flex items-center gap-1.5 active:scale-95 transition">
+                        <i class="ph-bold ph-plus text-base"></i>
+                        <span>Nueva Lista</span>
+                    </button>
+                </div>
+                <div id="playlists-list" class="space-y-2.5"></div>
+            </div>
+
+            <!-- SUBVISTA H: RECIENTE -->
+            <div id="subview-recientes" class="hidden space-y-3">
+                <div class="flex items-center justify-between px-1">
+                    <h2 class="text-sm font-bold flex items-center gap-1.5">
+                        <i class="ph-fill ph-clock-counter-clockwise text-brand"></i> Escuchadas Recientemente
+                    </h2>
+                    <button onclick="clearRecentHistory()" class="text-xs text-zinc-400 hover:text-white">Limpiar</button>
+                </div>
+                <div id="recent-list" class="space-y-2"></div>
+            </div>
+
+            <!-- VISTA DETALLE DE COLECCIÓN (ÁLBUM, ARTISTA, CARPETA O PLAYLIST) -->
+            <div id="collection-detail" class="hidden space-y-4">
+                <button onclick="closeCollectionDetail()" class="flex items-center gap-1.5 text-xs text-zinc-300 hover:text-white bg-surface-800 px-3 py-1.5 rounded-full w-fit">
+                    <i class="ph-bold ph-arrow-left text-sm"></i> Volver
+                </button>
+                <div class="flex items-center gap-4 bg-gradient-to-br from-surface-800 to-surface-900 p-4 rounded-2xl border border-white/10">
+                    <img id="detail-cover" src="" alt="Portada" class="w-20 h-20 rounded-xl object-cover shadow-lg bg-surface-700 shrink-0">
+                    <div class="flex-1 min-w-0">
+                        <span id="detail-type" class="text-[10px] uppercase tracking-wider text-brand font-extrabold">COLECCIÓN</span>
+                        <h3 id="detail-title" class="text-base font-extrabold truncate">Nombre</h3>
+                        <p id="detail-subtitle" class="text-xs text-zinc-400 truncate">0 canciones</p>
+                        <button id="detail-shuffle-btn" class="mt-2.5 bg-brand text-black text-xs font-bold px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 active:scale-95 transition">
+                            <i class="ph-fill ph-shuffle"></i> Reproducir Aleatorio
+                        </button>
+                    </div>
+                </div>
+                <div id="detail-songs-list" class="space-y-2"></div>
+            </div>
+
+        </section>
+
+        <!-- =========================================================
+             VISTA DE AJUSTES, SOPORTE WHATSAPP Y DOCUMENTOS LEGALES
+             ========================================================= -->
+        <section id="view-settings" class="hidden space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-extrabold">Ajustes y Soporte</h2>
+                <button onclick="switchTab('library')" class="text-xs text-brand font-bold flex items-center gap-1 bg-brand/10 px-3 py-1.5 rounded-full">
+                    <i class="ph-bold ph-arrow-left"></i> Volver a Música
+                </button>
+            </div>
+
+            <!-- Tarjeta de Marca WorkMix -->
+            <div class="bg-gradient-to-r from-surface-800 via-emerald-950/40 to-surface-800 rounded-2xl p-4 border border-brand/20 flex items-center gap-3.5">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand to-emerald-700 flex items-center justify-center shrink-0 shadow-lg">
+                    <svg class="w-7 h-7 text-black" viewBox="0 0 32 32" fill="none">
+                        <path d="M4 10L8.5 23L13 13L16 19L19 13L23.5 23L28 10" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="16" cy="7" r="2.2" fill="currentColor"/>
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-base font-extrabold">WorkMix Audio</h3>
+                    <p class="text-xs text-zinc-400">Desarrollado por Kevin Alejandro Rodríguez Hernández</p>
+                    <span class="inline-block mt-1 text-[10px] bg-brand/20 text-brand font-bold px-2 py-0.5 rounded-full">Edición Offline Sin Publicidad</span>
+                </div>
+            </div>
+
+            <!-- Soporte Técnico Directo a WhatsApp (Sin mostrar número) -->
+            <div class="bg-surface-800 rounded-2xl p-4 border border-white/10 space-y-3">
+                <h3 class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">Atención al Usuario</h3>
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+                            <i class="ph-fill ph-whatsapp-logo text-2xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold">Soporte Técnico WorkMix</p>
+                            <p class="text-xs text-zinc-400">¿Tienes dudas o sugerencias? Escríbenos directo</p>
+                        </div>
+                    </div>
+                    <button onclick="openWhatsAppSupport()" class="bg-[#25D366] hover:bg-[#20bd5a] text-black font-extrabold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 shadow-lg active:scale-95 transition shrink-0">
+                        <i class="ph-fill ph-chat-circle-text text-base"></i>
+                        <span>Soporte</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Biblioteca y Archivos -->
+            <div class="bg-surface-800 rounded-2xl p-4 border border-white/10 space-y-3.5">
+                <h3 class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">Archivos Multimedia</h3>
+                
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-semibold">Cargar canciones del teléfono</p>
+                        <p class="text-xs text-zinc-400">Lee carátulas pequeñas, álbumes y artistas</p>
+                    </div>
+                    <button onclick="triggerFileUpload()" class="bg-surface-600 hover:bg-surface-500 px-3 py-1.5 rounded-xl text-xs font-bold">Seleccionar</button>
+                </div>
+
+                <div class="border-t border-white/5 pt-3 flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-semibold">Cargar carpeta completa</p>
+                        <p class="text-xs text-zinc-400">Importa toda una carpeta de música</p>
+                    </div>
+                    <button onclick="triggerFolderUpload()" class="bg-surface-600 hover:bg-surface-500 px-3 py-1.5 rounded-xl text-xs font-bold">Carpeta</button>
+                </div>
+
+                <div class="border-t border-white/5 pt-3 flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-semibold">Cargar videos locales</p>
+                        <p class="text-xs text-zinc-400">MP4, MKV, WebM sin internet</p>
+                    </div>
+                    <button onclick="triggerVideoUpload()" class="bg-surface-600 hover:bg-surface-500 px-3 py-1.5 rounded-xl text-xs font-bold">Videos</button>
+                </div>
+            </div>
+
+            <!-- Audio y Letra -->
+            <div class="bg-surface-800 rounded-2xl p-4 border border-white/10 space-y-3.5">
+                <h3 class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">Preferencias de Reproducción</h3>
+                
+                <div class="space-y-1.5">
+                    <div class="flex justify-between text-xs">
+                        <span class="font-semibold">Volumen del Reproductor</span>
+                        <span id="volume-label" class="text-brand font-bold">100%</span>
+                    </div>
+                    <input type="range" id="volume-slider" min="0" max="1" step="0.05" value="1" oninput="setVolume(this.value)" class="w-full accent-brand bg-surface-600 rounded-lg">
+                </div>
+
+                <div class="border-t border-white/5 pt-3 flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-semibold">Tamaño de letra en pantalla</p>
+                        <p class="text-xs text-zinc-400">Ajusta el texto mientras cantas</p>
+                    </div>
+                    <select id="lyrics-size-select" onchange="changeLyricsSize(this.value)" class="bg-surface-700 text-white text-xs rounded-xl px-3 py-1.5 border border-white/10 focus:outline-none">
+                        <option value="text-base">Normal</option>
+                        <option value="text-xl" selected>Grande</option>
+                        <option value="text-2xl">Extra Grande</option>
+                    </select>
+                </div>
+
+                <div class="border-t border-white/5 pt-3 flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-semibold">Mantener pantalla encendida</p>
+                        <p class="text-xs text-zinc-400">Ideal para leer letras sin bloqueo</p>
+                    </div>
+                    <input type="checkbox" id="wakelock-toggle" checked onchange="toggleWakeLock(this.checked)" class="w-5 h-5 accent-brand rounded">
+                </div>
+            </div>
+
+            <!-- Información Legal (Política de Privacidad y Acuerdo de Usuario) -->
+            <div class="bg-surface-800 rounded-2xl p-4 border border-white/10 space-y-2">
+                <h3 class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400 mb-2">Legal y Privacidad</h3>
+                
+                <button onclick="openLegalModal('privacy')" class="w-full flex items-center justify-between py-2.5 px-3 rounded-xl bg-surface-700/60 hover:bg-surface-700 transition text-left">
+                    <div class="flex items-center gap-2.5">
+                        <i class="ph-fill ph-shield-check text-brand text-lg"></i>
+                        <span class="text-xs font-bold">Política de Privacidad</span>
+                    </div>
+                    <i class="ph-bold ph-caret-right text-zinc-400 text-sm"></i>
+                </button>
+
+                <button onclick="openLegalModal('terms')" class="w-full flex items-center justify-between py-2.5 px-3 rounded-xl bg-surface-700/60 hover:bg-surface-700 transition text-left">
+                    <div class="flex items-center gap-2.5">
+                        <i class="ph-fill ph-file-text text-brand text-lg"></i>
+                        <span class="text-xs font-bold">Acuerdo de Usuario</span>
+                    </div>
+                    <i class="ph-bold ph-caret-right text-zinc-400 text-sm"></i>
+                </button>
+            </div>
+
+            <p class="text-center text-[11px] text-zinc-500 pb-4">
+                © 2026 WorkMix • Todos los derechos reservados.<br>Funciona 100% sin conexión a internet.
+            </p>
+        </section>
+
+    </main>
+
+    <!-- MINI REPRODUCTOR FLOTANTE -->
+    <div id="mini-player" onclick="openFullPlayer()" class="fixed bottom-[64px] left-3 right-3 bg-surface-700/95 backdrop-blur-md border border-white/10 rounded-2xl p-2.5 shadow-2xl flex items-center justify-between gap-2.5 cursor-pointer z-30 transition-transform active:scale-[0.99]">
+        <!-- Barra de progreso superior -->
+        <div class="absolute top-0 left-3 right-3 h-[2px] bg-white/10 rounded-full overflow-hidden">
+            <div id="mini-progress" class="h-full bg-brand w-0 transition-all duration-150"></div>
+        </div>
+
+        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <img id="mini-cover" src="" alt="Cover" class="w-11 h-11 rounded-xl object-cover bg-surface-800 shrink-0 border border-white/10">
+            <div class="min-w-0 flex-1">
+                <h4 id="mini-title" class="text-xs font-extrabold truncate">WorkMix Audio</h4>
+                <p id="mini-artist" class="text-[11px] text-zinc-400 truncate">Toca para abrir letra y controles</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+            <button onclick="toggleCurrentFavorite()" id="mini-fav-btn" class="w-9 h-9 rounded-full text-zinc-400 hover:text-rose-500 flex items-center justify-center active:scale-90 transition">
+                <i id="mini-fav-icon" class="ph ph-heart text-lg"></i>
+            </button>
+            <button onclick="togglePlay()" class="w-10 h-10 rounded-full bg-brand text-black flex items-center justify-center active:scale-90 transition shadow-md">
+                <i id="mini-play-icon" class="ph-fill ph-play text-lg ml-0.5"></i>
+            </button>
+            <button onclick="nextTrack()" class="w-9 h-9 rounded-full text-zinc-300 hover:text-white flex items-center justify-center active:scale-90 transition">
+                <i class="ph-fill ph-skip-forward text-lg"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- BARRA DE NAVEGACIÓN INFERIOR -->
+    <nav class="fixed bottom-0 left-0 right-0 h-[58px] bg-surface-950/95 backdrop-blur-lg border-t border-white/10 flex items-center justify-around px-4 z-30">
+        <button onclick="switchTab('library')" id="nav-library" class="flex flex-col items-center justify-center gap-0.5 text-brand transition w-24">
+            <i class="ph-fill ph-music-notes text-xl"></i>
+            <span class="text-[10px] font-bold">Biblioteca</span>
+        </button>
+        <button onclick="openFullPlayer()" class="flex flex-col items-center justify-center gap-0.5 text-zinc-400 hover:text-white transition w-24">
+            <i class="ph ph-microphone-stage text-xl"></i>
+            <span class="text-[10px] font-semibold">Letra / Player</span>
+        </button>
+        <button onclick="switchTab('settings')" id="nav-settings" class="flex flex-col items-center justify-center gap-0.5 text-zinc-400 hover:text-white transition w-24">
+            <i class="ph ph-sliders-horizontal text-xl"></i>
+            <span class="text-[10px] font-semibold">Ajustes</span>
+        </button>
+    </nav>
+
+    <!-- =========================================================
+         REPRODUCTOR PANTALLA COMPLETA (CON VISOR DE LETRAS)
+         ========================================================= -->
+    <div id="full-player" class="fixed inset-0 bg-gradient-to-b from-zinc-800 via-surface-900 to-black z-40 translate-y-full player-sheet flex flex-col justify-between p-5 overflow-hidden">
+        
+        <!-- Cabecera del Reproductor -->
+        <div class="flex items-center justify-between shrink-0">
+            <button onclick="closeFullPlayer()" class="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-white active:scale-90 transition">
+                <i class="ph-bold ph-caret-down text-xl"></i>
+            </button>
+            <div class="text-center">
+                <span class="text-[10px] uppercase tracking-widest text-brand font-extrabold block">WORKMIX AUDIO</span>
+                <span id="fp-album-header" class="text-xs font-semibold text-zinc-300 truncate max-w-[170px] block">Tu Biblioteca</span>
+            </div>
+            <button id="toggle-lyrics-btn" onclick="toggleLyricsMode()" class="px-3 py-1.5 rounded-full bg-brand/15 text-xs font-bold flex items-center gap-1.5 text-brand border border-brand/30 active:scale-95 transition">
+                <i class="ph-fill ph-microphone-stage"></i>
+                <span id="lyrics-btn-text">Ver Letra</span>
+            </button>
+        </div>
+
+        <!-- ÁREA CENTRAL: CARÁTULA O LETRA EN PANTALLA -->
+        <div class="flex-1 my-4 relative flex items-center justify-center overflow-hidden">
+            
+            <!-- Modo 1: Carátula del Álbum / Miniatura -->
+            <div id="fp-artwork-view" class="w-full flex flex-col items-center justify-center transition-opacity duration-300">
+                <div class="w-64 h-64 sm:w-72 sm:h-72 rounded-3xl overflow-hidden shadow-2xl border border-white/15 bg-surface-800 relative">
+                    <img id="fp-cover" src="" alt="Carátula" class="w-full h-full object-cover">
+                </div>
+            </div>
+
+            <!-- Modo 2: Visor de Letra en Pantalla -->
+            <div id="fp-lyrics-view" class="hidden w-full h-full flex flex-col bg-white/5 backdrop-blur-md rounded-3xl border border-white/10 p-4 overflow-hidden">
+                <div class="flex items-center justify-between pb-2.5 mb-2 border-b border-white/10 shrink-0">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-brand flex items-center gap-1.5">
+                        <i class="ph-fill ph-text-align-left"></i> Letra
+                    </span>
+                    <button onclick="openEditLyricsModal()" class="text-xs bg-white/10 hover:bg-white/20 px-2.5 py-1 rounded-lg text-zinc-200 flex items-center gap-1 font-semibold">
+                        <i class="ph-bold ph-pencil-simple"></i> Editar / Pegar
+                    </button>
+                </div>
+                
+                <div id="lyrics-container" class="flex-1 overflow-y-auto space-y-4 pr-1 text-center py-4 scroll-smooth"></div>
+            </div>
+
+        </div>
+
+        <!-- CONTROLES INFERIORES -->
+        <div class="space-y-3.5 shrink-0">
+            <!-- Título, Artista, Favorito y Añadir a Lista -->
+            <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                    <h2 id="fp-title" class="text-lg font-extrabold truncate">Selecciona una canción</h2>
+                    <p id="fp-artist" class="text-xs text-zinc-400 truncate">WorkMix Offline</p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="toggleCurrentFavorite()" class="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center active:scale-90 transition" title="Favorito">
+                        <i id="fp-fav-icon" class="ph ph-heart text-xl text-zinc-300"></i>
+                    </button>
+                    <button onclick="openAddToPlaylistModal()" class="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-zinc-300 active:scale-90 transition" title="Añadir a lista de reproducción">
+                        <i class="ph-bold ph-list-plus text-xl"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Barra de Progreso -->
+            <div class="space-y-1">
+                <input type="range" id="fp-seek-slider" min="0" max="100" value="0" oninput="seekAudio(this.value)" class="w-full accent-brand bg-white/20 rounded-lg">
+                <div class="flex justify-between text-[11px] font-medium text-zinc-400">
+                    <span id="fp-current-time">0:00</span>
+                    <span id="fp-duration">0:00</span>
+                </div>
+            </div>
+
+            <!-- Botones Principales -->
+            <div class="flex items-center justify-between pt-1 pb-2">
+                <button id="btn-shuffle" onclick="toggleShuffle()" class="w-11 h-11 rounded-full flex items-center justify-center text-zinc-400 hover:text-white transition relative">
+                    <i class="ph-bold ph-shuffle text-xl"></i>
+                    <span id="shuffle-dot" class="hidden w-1.5 h-1.5 rounded-full bg-brand absolute bottom-1.5"></span>
+                </button>
+
+                <button onclick="prevTrack()" class="w-12 h-12 rounded-full flex items-center justify-center text-white active:scale-90 transition">
+                    <i class="ph-fill ph-skip-back text-3xl"></i>
+                </button>
+
+                <button onclick="togglePlay()" class="w-16 h-16 rounded-full bg-brand text-black flex items-center justify-center shadow-xl shadow-brand/30 active:scale-95 transition">
+                    <i id="fp-play-icon" class="ph-fill ph-play text-3xl ml-1"></i>
+                </button>
+
+                <button onclick="nextTrack()" class="w-12 h-12 rounded-full flex items-center justify-center text-white active:scale-90 transition">
+                    <i class="ph-fill ph-skip-forward text-3xl"></i>
+                </button>
+
+                <button id="btn-repeat" onclick="toggleRepeat()" class="w-11 h-11 rounded-full flex items-center justify-center text-zinc-400 hover:text-white transition relative">
+                    <i id="repeat-icon" class="ph-bold ph-repeat text-xl"></i>
+                    <span id="repeat-dot" class="hidden w-1.5 h-1.5 rounded-full bg-brand absolute bottom-1.5"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         REPRODUCTOR DE VIDEO LOCAL EN PANTALLA COMPLETA
+         ========================================================= -->
+    <div id="video-modal" class="fixed inset-0 bg-black z-50 hidden flex-col justify-between">
+        <div class="p-4 flex items-center justify-between bg-gradient-to-b from-black/90 to-transparent">
+            <h3 id="video-modal-title" class="text-sm font-bold truncate pr-4">Reproduciendo Video</h3>
+            <button onclick="closeVideoPlayer()" class="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center text-white">
+                <i class="ph-bold ph-x text-lg"></i>
+            </button>
+        </div>
+        <div class="flex-1 flex items-center justify-center bg-black">
+            <video id="local-video-player" controls playsinline class="w-full max-h-full"></video>
+        </div>
+        <div class="p-3 text-center text-[11px] text-zinc-400 bg-black">
+            WorkMix Video • Reproducción Offline Sin Anuncios
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODAL PARA EDITAR / AGREGAR LETRA
+         ========================================================= -->
+    <div id="lyrics-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-surface-800 border border-white/10 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold">Letra de la Canción</h3>
+                <button onclick="closeEditLyricsModal()" class="text-zinc-400 hover:text-white">
+                    <i class="ph-bold ph-x text-xl"></i>
+                </button>
+            </div>
+            <p class="text-xs text-zinc-400">Escribe o pega la letra aquí. Se guardará en tu teléfono sin necesidad de internet.</p>
+            <textarea id="lyrics-textarea" rows="8" placeholder="Pega la letra de la canción..." class="w-full bg-surface-900 border border-white/10 rounded-2xl p-3.5 text-sm text-white focus:outline-none focus:border-brand resize-none"></textarea>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeEditLyricsModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-surface-700 text-zinc-300">Cancelar</button>
+                <button onclick="saveCustomLyrics()" class="px-4 py-2 rounded-xl text-xs font-bold bg-brand text-black">Guardar Letra</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODAL CREAR / AÑADIR A LISTA DE REPRODUCCIÓN
+         ========================================================= -->
+    <div id="playlist-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-surface-800 border border-white/10 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 id="playlist-modal-title" class="text-base font-extrabold">Listas de Reproducción</h3>
+                <button onclick="closePlaylistModal()" class="text-zinc-400 hover:text-white">
+                    <i class="ph-bold ph-x text-xl"></i>
+                </button>
+            </div>
+
+            <!-- Crear nueva lista -->
+            <div class="flex gap-2">
+                <input type="text" id="new-playlist-name" placeholder="Nombre de la nueva lista..." class="flex-1 bg-surface-900 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-brand">
+                <button onclick="createNewPlaylist()" class="bg-brand text-black font-bold text-xs px-3.5 py-2 rounded-xl shrink-0">Crear</button>
+            </div>
+
+            <!-- Listas existentes para añadir la canción actual -->
+            <div id="modal-playlists-selector" class="max-h-52 overflow-y-auto space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODAL LEGAL: POLÍTICA DE PRIVACIDAD Y ACUERDO DE USUARIO
+         ========================================================= -->
+    <div id="legal-modal" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-surface-800 border border-white/10 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl max-h-[82vh] flex flex-col">
+            <div class="flex items-center justify-between shrink-0">
+                <h3 id="legal-modal-title" class="text-base font-extrabold text-brand">Documento Legal</h3>
+                <button onclick="closeLegalModal()" class="text-zinc-400 hover:text-white">
+                    <i class="ph-bold ph-x text-xl"></i>
+                </button>
+            </div>
+            <div id="legal-modal-body" class="flex-1 overflow-y-auto text-xs text-zinc-300 space-y-3 leading-relaxed pr-1">
+                <!-- Contenido legal dinámico -->
+            </div>
+            <button onclick="closeLegalModal()" class="w-full py-2.5 rounded-xl bg-brand text-black font-extrabold text-xs shrink-0">Entendido</button>
+        </div>
+    </div>
+
+    <!-- ELEMENTO AUDIO HTML5 -->
+    <audio id="audio-player" preload="metadata"></audio>
+
+    <script>
+        // ==========================================
+        // LOGO DE MARCA WORKMIX (SVG DATA URI COMO CARÁTULA POR DEFECTO)
+        // ==========================================
+        const WORKMIX_DEFAULT_COVER = "data:image/svg+xml;utf8," + encodeURIComponent(`
+            <svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+                <defs>
+                    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#121216"/>
+                        <stop offset="100%" stop-color="#064e3b"/>
+                    </linearGradient>
+                </defs>
+                <rect width="400" height="400" fill="url(#bg)"/>
+                <circle cx="200" cy="185" r="85" fill="#1DB954" fill-opacity="0.15"/>
+                <path d="M115 155L145 235L175 170L200 215L225 170L255 235L285 155" stroke="#1DB954" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                <circle cx="200" cy="130" r="11" fill="#1DB954"/>
+                <text x="200" y="305" font-family="Arial, sans-serif" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle" letter-spacing="2">WORKMIX</text>
+            </svg>
+        `);
+
+        // ==========================================
+        // ESTADO GLOBAL DE WORKMIX AUDIO
+        // ==========================================
+        let tracks = [];                 // Todas las canciones
+        let videos = [];                 // Todos los videos locales
+        let activeQueue = [];            // Cola de reproducción actual
+        let currentIndex = -1;
+        let currentCategory = 'canciones';
+        let isPlaying = false;
+        let isShuffle = false;
+        let repeatMode = 0;              // 0: Off, 1: Lista, 2: Una
+        let isLyricsView = false;
+        let lyricsFontSize = 'text-xl';
+        let wakeLock = null;
+        let trackIdToAddPlaylist = null;
+
+        // Datos persistentes ligeros en dispositivo (Favoritos, Listas, Recientes)
+        let favoritesSet = new Set(JSON.parse(localStorage.getItem('wm_favorites') || '[]'));
+        let playlists = JSON.parse(localStorage.getItem('wm_playlists') || '[]');
+        let recentTitles = JSON.parse(localStorage.getItem('wm_recent') || '[]');
+
+        const audio = document.getElementById('audio-player');
+        const fileInput = document.getElementById('audio-file-input');
+        const folderInput = document.getElementById('folder-file-input');
+        const videoInput = document.getElementById('video-file-input');
+
+        // ==========================================
+        // GENERADOR DE AUDIO DEMO OFFLINE
+        // ==========================================
+        function createDemoAudioBlob(freqBase = 220, durationSec = 22) {
+            const sampleRate = 22050;
+            const numSamples = sampleRate * durationSec;
+            const buffer = new ArrayBuffer(44 + numSamples * 2);
+            const view = new DataView(buffer);
+
+            const writeString = (offset, string) => {
+                for (let i = 0; i < string.length; i++) {
+                    view.setUint8(offset + i, string.charCodeAt(i));
+                }
+            };
+
+            writeString(0, 'RIFF');
+            view.setUint32(4, 36 + numSamples * 2, true);
+            writeString(8, 'WAVE');
+            writeString(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, 1, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+            writeString(36, 'data');
+            view.setUint32(40, numSamples * 2, true);
+
+            const notes = [1, 1.25, 1.5, 1.875, 1.5, 1.25];
+            for (let i = 0; i < numSamples; i++) {
+                const t = i / sampleRate;
+                const noteIdx = Math.floor(t * 2) % notes.length;
+                const freq = freqBase * notes[noteIdx];
+                const envelope = Math.exp(-3 * (t % 0.5));
+                const sample = Math.sin(2 * Math.PI * freq * t) * 0.25 * envelope;
+                view.setInt16(44 + i * 2, sample * 32767, true);
+            }
+            return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+        }
+
+        function loadDemoTracks() {
+            const demoSongs = [
+                {
+                    id: 'demo-1',
+                    title: 'Frecuencia WorkMix (Demo)',
+                    artist: 'WorkMix Studio',
+                    album: 'Edición Exclusiva',
+                    folder: 'Música Descargada',
+                    cover: WORKMIX_DEFAULT_COVER,
+                    url: createDemoAudioBlob(220, 22),
+                    lyrics: [
+                        { time: 0, text: "♪ Bienvenido a WorkMix Audio..." },
+                        { time: 3, text: "Tu música favorita sin anuncios ni cortes" },
+                        { time: 7, text: "Organizada por álbumes, artistas y carpetas" },
+                        { time: 11, text: "Guarda tus favoritas con un toque en el corazón" },
+                        { time: 15, text: "Disfruta la letra en pantalla donde estés ♪" }
+                    ]
+                },
+                {
+                    id: 'demo-2',
+                    title: 'Ritmo Sin Límites (Demo)',
+                    artist: 'DJ Caribe',
+                    album: 'Noches de Verano',
+                    folder: 'Descargas',
+                    cover: WORKMIX_DEFAULT_COVER,
+                    url: createDemoAudioBlob(261.63, 22),
+                    lyrics: [
+                        { time: 0, text: "♪ Melodía suave para disfrutar..." },
+                        { time: 4, text: "Sin internet, directo desde tu teléfono" },
+                        { time: 9, text: "Modo aleatorio activado para sorprenderte" },
+                        { time: 14, text: "WorkMix te acompaña en cada momento ♪" }
+                    ]
+                }
+            ];
+
+            demoSongs.forEach(song => {
+                const savedLyrics = localStorage.getItem(`lyrics_${song.title}`);
+                if (savedLyrics) song.lyrics = parseRawLyrics(savedLyrics);
+            });
+
+            tracks = demoSongs;
+            activeQueue = [...tracks];
+            renderAll();
+            if (currentIndex === -1 && tracks.length > 0) {
+                loadTrack(0, false);
+            }
+        }
+
+        // ==========================================
+        // CARGA DE ARCHIVOS, CARPETAS Y VIDEOS
+        // ==========================================
+        function triggerFileUpload() { fileInput.click(); }
+        function triggerFolderUpload() { folderInput.click(); }
+        function triggerVideoUpload() { videoInput.click(); }
+
+        fileInput.addEventListener('change', (e) => processAudioFiles(Array.from(e.target.files)));
+        folderInput.addEventListener('change', (e) => processAudioFiles(Array.from(e.target.files)));
+
+        async function processAudioFiles(files) {
+            const audioFiles = files.filter(f => f.type.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(f.name));
+            if (!audioFiles.length) {
+                showToast('No se encontraron archivos de audio');
+                return;
+            }
+
+            showToast(`Cargando ${audioFiles.length} canción(es)...`);
+
+            if (tracks.every(t => t.id.startsWith('demo-'))) {
+                tracks = [];
+            }
+
+            for (const file of audioFiles) {
+                const trackData = await extractMetadata(file);
+                tracks.push(trackData);
+            }
+
+            activeQueue = [...tracks];
+            renderAll();
+
+            if (tracks.length > 0) {
+                loadTrack(tracks.length - audioFiles.length, true);
+            }
+            showToast(`¡${audioFiles.length} canción(es) lista(s)!`);
+            fileInput.value = '';
+            folderInput.value = '';
+        }
+
+        // Procesar videos locales del teléfono
+        videoInput.addEventListener('change', (e) => {
+            const vidFiles = Array.from(e.target.files);
+            if (!vidFiles.length) return;
+
+            vidFiles.forEach(file => {
+                const cleanName = file.name.replace(/\.[^/.]+$/, "");
+                videos.push({
+                    id: 'vid-' + Math.random().toString(36).substr(2, 9),
+                    title: cleanName,
+                    size: (file.size / (1024 * 1024)).toFixed(1) + ' MB',
+                    url: URL.createObjectURL(file)
+                });
+            });
+
+            renderVideosList();
+            selectCategory('videos');
+            showToast(`${vidFiles.length} video(s) agregado(s)`);
+            videoInput.value = '';
+        });
+
+        // Extraer metadatos y carátula pequeña incrustada en el archivo descargado
+        function extractMetadata(file) {
+            return new Promise((resolve) => {
+                const objectUrl = URL.createObjectURL(file);
+                const cleanName = file.name.replace(/\.[^/.]+$/, "");
+                let defaultTitle = cleanName;
+                let defaultArtist = "Artista Desconocido";
+                let defaultAlbum = "Sencillos";
+
+                // Detectar nombre de carpeta si viene de selección de carpeta
+                let folderName = "Almacenamiento Interno";
+                if (file.webkitRelativePath) {
+                    const pathParts = file.webkitRelativePath.split('/');
+                    if (pathParts.length > 1) {
+                        folderName = pathParts[pathParts.length - 2];
+                    }
+                }
+
+                if (cleanName.includes(' - ')) {
+                    const parts = cleanName.split(' - ');
+                    defaultArtist = parts[0].trim();
+                    defaultTitle = parts.slice(1).join(' - ').trim();
+                }
+
+                const finish = (title, artist, album, coverUrl) => {
+                    const savedLyrics = localStorage.getItem(`lyrics_${title}`);
+                    resolve({
+                        id: 'local-' + Math.random().toString(36).substr(2, 9),
+                        title,
+                        artist,
+                        album,
+                        folder: folderName,
+                        cover: coverUrl,
+                        url: objectUrl,
+                        lyrics: savedLyrics ? parseRawLyrics(savedLyrics) : null
+                    });
+                };
+
+                if (window.jsmediatags) {
+                    window.jsmediatags.read(file, {
+                        onSuccess: function(tag) {
+                            const tags = tag.tags;
+                            const title = tags.title || defaultTitle;
+                            const artist = tags.artist || defaultArtist;
+                            const album = tags.album || defaultAlbum;
+                            let coverUrl = WORKMIX_DEFAULT_COVER;
+
+                            // Extraer imagen pequeña / carátula incrustada en la canción descargada
+                            if (tags.picture) {
+                                const { data, format } = tags.picture;
+                                const byteArray = new Uint8Array(data);
+                                const blob = new Blob([byteArray], { type: format });
+                                coverUrl = URL.createObjectURL(blob);
+                            }
+                            finish(title, artist, album, coverUrl);
+                        },
+                        onError: function() {
+                            finish(defaultTitle, defaultArtist, defaultAlbum, WORKMIX_DEFAULT_COVER);
+                        }
+                    });
+                } else {
+                    finish(defaultTitle, defaultArtist, defaultAlbum, WORKMIX_DEFAULT_COVER);
+                }
+            });
+        }
+
+        // ==========================================
+        // NAVEGACIÓN DE PESTAÑAS SUPERIORES
+        // ==========================================
+        function selectCategory(cat) {
+            currentCategory = cat;
+            switchTab('library');
+            closeCollectionDetail();
+
+            // Actualizar estilo de botones superiores
+            document.querySelectorAll('.cat-pill').forEach(btn => {
+                if (btn.dataset.cat === cat) {
+                    btn.className = 'cat-pill px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-brand text-black shrink-0 transition shadow-sm';
+                } else {
+                    btn.className = 'cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-700 text-zinc-300 hover:text-white shrink-0 transition';
+                }
+            });
+
+            // Ocultar todas las subvistas
+            const subviews = ['canciones', 'videos', 'artistas', 'albumes', 'carpetas', 'favoritos', 'listas', 'recientes'];
+            subviews.forEach(sv => document.getElementById(`subview-${sv}`).classList.add('hidden'));
+
+            // Mostrar la subvista seleccionada
+            document.getElementById(`subview-${cat}`).classList.remove('hidden');
+            renderAll();
+        }
+
+        function switchTab(tab) {
+            if (tab === 'settings') {
+                document.getElementById('view-library').classList.add('hidden');
+                document.getElementById('view-settings').classList.remove('hidden');
+                document.getElementById('top-category-bar').classList.add('hidden');
+                document.getElementById('nav-settings').classList.replace('text-zinc-400', 'text-brand');
+                document.getElementById('nav-library').classList.replace('text-brand', 'text-zinc-400');
+            } else {
+                document.getElementById('view-settings').classList.add('hidden');
+                document.getElementById('view-library').classList.remove('hidden');
+                document.getElementById('top-category-bar').classList.remove('hidden');
+                document.getElementById('nav-library').classList.replace('text-zinc-400', 'text-brand');
+                document.getElementById('nav-settings').classList.replace('text-brand', 'text-zinc-400');
+            }
+        }
+
+        // ==========================================
+        // RENDERIZADO DE TODAS LAS VISTAS
+        // ==========================================
+        function renderAll() {
+            const query = document.getElementById('search-input').value.toLowerCase().trim();
+            const filteredTracks = query
+                ? tracks.filter(t => t.title.toLowerCase().includes(query) || t.artist.toLowerCase().includes(query) || t.album.toLowerCase().includes(query))
+                : tracks;
+
+            renderSongsList(filteredTracks);
+            renderVideosList();
+            renderArtistsAndAlbums();
+            renderFoldersList();
+            renderFavoritesList();
+            renderPlaylistsList();
+            renderRecentList();
+            updateFavoriteIcons();
+        }
+
+        function handleSearch() {
+            renderAll();
+        }
+
+        function renderTrackRow(track) {
+            const isCurrent = activeQueue[currentIndex]?.id === track.id;
+            const isFav = favoritesSet.has(track.title);
+            return `
+            <div onclick="playSpecificTrack('${track.id}')" class="flex items-center justify-between p-2.5 rounded-2xl ${isCurrent ? 'bg-white/10 border border-brand/40' : 'bg-surface-800/50 hover:bg-white/5'} transition cursor-pointer">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="relative w-12 h-12 rounded-xl overflow-hidden bg-surface-800 shrink-0 border border-white/10">
+                        <img src="${track.cover}" alt="Miniatura" class="w-full h-full object-cover">
+                        ${isCurrent && isPlaying ? `
+                        <div class="absolute inset-0 bg-black/55 flex items-center justify-center">
+                            <i class="ph-fill ph-equalizer text-brand text-xl animate-pulse"></i>
+                        </div>` : ''}
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <h4 class="text-xs font-bold truncate ${isCurrent ? 'text-brand' : 'text-white'}">${track.title}</h4>
+                        <p class="text-[11px] text-zinc-400 truncate mt-0.5">${track.artist} • <span class="text-zinc-500">${track.album}</span></p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0 pl-2" onclick="event.stopPropagation()">
+                    <button onclick="toggleFavoriteByTitle('${escapeQuotes(track.title)}')" class="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition">
+                        <i class="${isFav ? 'ph-fill ph-heart text-rose-500' : 'ph ph-heart text-zinc-400'} text-lg"></i>
+                    </button>
+                    <button onclick="openAddToPlaylistForTrack('${track.id}')" class="w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-white active:scale-90 transition">
+                        <i class="ph-bold ph-dots-three-vertical text-base"></i>
+                    </button>
+                </div>
+            </div>`;
+        }
+
+        function renderSongsList(list) {
+            const container = document.getElementById('songs-list');
+            document.getElementById('song-count').textContent = list.length;
+
+            if (!list.length) {
+                container.innerHTML = `
+                    <div class="text-center py-10 bg-surface-800/40 rounded-2xl border border-dashed border-white/10">
+                        <i class="ph ph-music-notes-plus text-4xl text-zinc-500 mb-2"></i>
+                        <p class="text-xs text-zinc-400">No hay canciones mostradas</p>
+                        <button onclick="triggerFileUpload()" class="mt-3 text-xs bg-brand text-black font-bold px-4 py-2 rounded-full">Seleccionar música</button>
+                    </div>`;
+                return;
+            }
+            container.innerHTML = list.map(renderTrackRow).join('');
+        }
+
+        function renderVideosList() {
+            const container = document.getElementById('videos-list');
+            document.getElementById('video-count').textContent = videos.length;
+
+            if (!videos.length) {
+                container.innerHTML = `
+                    <div class="col-span-full text-center py-10 bg-surface-800/40 rounded-2xl border border-dashed border-white/10">
+                        <i class="ph ph-film-strip text-4xl text-zinc-500 mb-2"></i>
+                        <p class="text-xs text-zinc-400">Aún no has cargado videos de tu teléfono</p>
+                        <button onclick="triggerVideoUpload()" class="mt-3 text-xs bg-brand text-black font-bold px-4 py-2 rounded-full">Cargar Videos</button>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = videos.map(v => `
+                <div onclick="playVideo('${v.id}')" class="bg-surface-800 border border-white/10 rounded-2xl p-3 flex items-center gap-3 cursor-pointer active:scale-95 transition">
+                    <div class="w-14 h-14 rounded-xl bg-emerald-950/80 border border-brand/30 flex items-center justify-center shrink-0">
+                        <i class="ph-fill ph-play-circle text-brand text-3xl"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <h4 class="text-xs font-bold truncate">${v.title}</h4>
+                        <p class="text-[11px] text-zinc-400 mt-0.5">Video Local • ${v.size}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderArtistsAndAlbums() {
+            const albumsMap = {};
+            const artistsMap = {};
+
+            tracks.forEach(t => {
+                if (!albumsMap[t.album]) {
+                    albumsMap[t.album] = { name: t.album, artist: t.artist, cover: t.cover, songs: [] };
+                }
+                albumsMap[t.album].songs.push(t);
+
+                if (!artistsMap[t.artist]) {
+                    artistsMap[t.artist] = { name: t.artist, cover: t.cover, songs: [] };
+                }
+                artistsMap[t.artist].songs.push(t);
+            });
+
+            document.getElementById('albums-grid').innerHTML = Object.values(albumsMap).map(alb => `
+                <div onclick="openCollection('album', '${escapeQuotes(alb.name)}')" class="bg-surface-800/80 border border-white/5 p-3 rounded-2xl space-y-2 active:scale-95 transition cursor-pointer">
+                    <div class="aspect-square rounded-xl overflow-hidden bg-surface-700 shadow-md">
+                        <img src="${alb.cover}" alt="${alb.name}" class="w-full h-full object-cover">
+                    </div>
+                    <div>
+                        <h4 class="text-xs font-extrabold truncate">${alb.name}</h4>
+                        <p class="text-[11px] text-zinc-400 truncate">${alb.artist} • ${alb.songs.length} pista(s)</p>
+                    </div>
+                </div>
+            `).join('');
+
+            document.getElementById('artists-list').innerHTML = Object.values(artistsMap).map(art => `
+                <div onclick="openCollection('artist', '${escapeQuotes(art.name)}')" class="flex items-center justify-between bg-surface-800/80 border border-white/5 p-3 rounded-2xl active:scale-[0.99] transition cursor-pointer">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <img src="${art.cover}" alt="${art.name}" class="w-12 h-12 rounded-full object-cover bg-surface-700 border border-white/10">
+                        <div class="min-w-0">
+                            <h4 class="text-sm font-bold truncate">${art.name}</h4>
+                            <p class="text-[11px] text-zinc-400">${art.songs.length} canción(es)</p>
+                        </div>
+                    </div>
+                    <i class="ph-bold ph-caret-right text-zinc-400"></i>
+                </div>
+            `).join('');
+        }
+
+        function renderFoldersList() {
+            const foldersMap = {};
+            tracks.forEach(t => {
+                const f = t.folder || 'Almacenamiento Interno';
+                if (!foldersMap[f]) foldersMap[f] = { name: f, cover: t.cover, songs: [] };
+                foldersMap[f].songs.push(t);
+            });
+
+            document.getElementById('folders-list').innerHTML = Object.values(foldersMap).map(fol => `
+                <div onclick="openCollection('folder', '${escapeQuotes(fol.name)}')" class="flex items-center justify-between bg-surface-800/80 border border-white/5 p-3.5 rounded-2xl active:scale-[0.99] transition cursor-pointer">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-11 h-11 rounded-xl bg-brand/15 text-brand flex items-center justify-center shrink-0">
+                            <i class="ph-fill ph-folder text-2xl"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h4 class="text-sm font-bold truncate">${fol.name}</h4>
+                            <p class="text-[11px] text-zinc-400">${fol.songs.length} archivo(s)</p>
+                        </div>
+                    </div>
+                    <i class="ph-bold ph-caret-right text-zinc-400"></i>
+                </div>
+            `).join('');
+        }
+
+        function renderFavoritesList() {
+            const favTracks = tracks.filter(t => favoritesSet.has(t.title));
+            document.getElementById('fav-count').textContent = favTracks.length;
+            const container = document.getElementById('favorites-list');
+
+            if (!favTracks.length) {
+                container.innerHTML = `
+                    <div class="text-center py-10 bg-surface-800/40 rounded-2xl border border-dashed border-white/10">
+                        <i class="ph ph-heart text-4xl text-zinc-500 mb-2"></i>
+                        <p class="text-xs text-zinc-400">Toca el corazón en cualquier canción para añadirla aquí</p>
+                    </div>`;
+                return;
+            }
+            container.innerHTML = favTracks.map(renderTrackRow).join('');
+        }
+
+        function renderPlaylistsList() {
+            const container = document.getElementById('playlists-list');
+            if (!playlists.length) {
+                container.innerHTML = `
+                    <div class="text-center py-10 bg-surface-800/40 rounded-2xl border border-dashed border-white/10">
+                        <i class="ph ph-playlist text-4xl text-zinc-500 mb-2"></i>
+                        <p class="text-xs text-zinc-400">Aún no tienes listas de reproducción creadas</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = playlists.map((pl, idx) => `
+                <div onclick="openCollection('playlist', '${idx}')" class="flex items-center justify-between bg-surface-800/80 border border-white/5 p-3.5 rounded-2xl cursor-pointer">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-brand to-emerald-800 text-black flex items-center justify-center shrink-0">
+                            <i class="ph-fill ph-music-notes-simple text-xl"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h4 class="text-sm font-bold truncate">${pl.name}</h4>
+                            <p class="text-[11px] text-zinc-400">${pl.songTitles.length} canción(es)</p>
+                        </div>
+                    </div>
+                    <button onclick="event.stopPropagation(); deletePlaylist(${idx})" class="w-8 h-8 rounded-full text-zinc-400 hover:text-rose-400 flex items-center justify-center">
+                        <i class="ph ph-trash text-base"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function renderRecentList() {
+            const container = document.getElementById('recent-list');
+            const recentTracks = recentTitles
+                .map(title => tracks.find(t => t.title === title))
+                .filter(Boolean);
+
+            if (!recentTracks.length) {
+                container.innerHTML = `
+                    <div class="text-center py-10 bg-surface-800/40 rounded-2xl border border-dashed border-white/10">
+                        <i class="ph ph-clock-counter-clockwise text-4xl text-zinc-500 mb-2"></i>
+                        <p class="text-xs text-zinc-400">Aquí aparecerán las últimas canciones que escuches</p>
+                    </div>`;
+                return;
+            }
+            container.innerHTML = recentTracks.map(renderTrackRow).join('');
+        }
+
+        // ==========================================
+        // DETALLE DE COLECCIÓN (ÁLBUM, ARTISTA, CARPETA, LISTA)
+        // ==========================================
+        function openCollection(type, identifier) {
+            let filtered = [];
+            let displayTitle = identifier;
+            let typeLabel = '';
+
+            if (type === 'album') {
+                filtered = tracks.filter(t => t.album === identifier);
+                typeLabel = 'ÁLBUM';
+            } else if (type === 'artist') {
+                filtered = tracks.filter(t => t.artist === identifier);
+                typeLabel = 'ARTISTA';
+            } else if (type === 'folder') {
+                filtered = tracks.filter(t => (t.folder || 'Almacenamiento Interno') === identifier);
+                typeLabel = 'CARPETA';
+            } else if (type === 'playlist') {
+                const pl = playlists[parseInt(identifier)];
+                if (!pl) return;
+                displayTitle = pl.name;
+                typeLabel = 'LISTA DE REPRODUCCIÓN';
+                filtered = pl.songTitles.map(title => tracks.find(t => t.title === title)).filter(Boolean);
+            }
+
+            // Ocultar subvistas y mostrar detalle
+            ['canciones', 'videos', 'artistas', 'albumes', 'carpetas', 'favoritos', 'listas', 'recientes'].forEach(sv => {
+                document.getElementById(`subview-${sv}`).classList.add('hidden');
+            });
+
+            const detail = document.getElementById('collection-detail');
+            detail.classList.remove('hidden');
+
+            document.getElementById('detail-type').textContent = typeLabel;
+            document.getElementById('detail-title').textContent = displayTitle;
+            document.getElementById('detail-subtitle').textContent = `${filtered.length} canción(es)`;
+            document.getElementById('detail-cover').src = filtered[0]?.cover || WORKMIX_DEFAULT_COVER;
+
+            document.getElementById('detail-shuffle-btn').onclick = () => {
+                if (!filtered.length) return;
+                isShuffle = true;
+                updateShuffleUI();
+                activeQueue = shuffleArray([...filtered]);
+                loadTrack(0, true);
+                openFullPlayer();
+                showToast(`Reproduciendo "${displayTitle}" en aleatorio`);
+            };
+
+            const listEl = document.getElementById('detail-songs-list');
+            listEl.innerHTML = filtered.length
+                ? filtered.map(renderTrackRow).join('')
+                : `<p class="text-xs text-zinc-400 text-center py-6">No hay canciones disponibles en esta colección.</p>`;
+        }
+
+        function closeCollectionDetail() {
+            document.getElementById('collection-detail').classList.add('hidden');
+            document.getElementById(`subview-${currentCategory}`).classList.remove('hidden');
+        }
+
+        // ==========================================
+        // FAVORITOS, LISTAS Y RECIENTES
+        // ==========================================
+        function toggleFavoriteByTitle(title) {
+            if (favoritesSet.has(title)) {
+                favoritesSet.delete(title);
+                showToast('Quitado de Favoritos');
+            } else {
+                favoritesSet.add(title);
+                showToast('Añadido a Favoritos ❤️');
+            }
+            localStorage.setItem('wm_favorites', JSON.stringify([...favoritesSet]));
+            renderAll();
+        }
+
+        function toggleCurrentFavorite() {
+            const current = activeQueue[currentIndex];
+            if (!current) return;
+            toggleFavoriteByTitle(current.title);
+        }
+
+        function updateFavoriteIcons() {
+            const current = activeQueue[currentIndex];
+            const isFav = current && favoritesSet.has(current.title);
+            const miniIcon = document.getElementById('mini-fav-icon');
+            const fpIcon = document.getElementById('fp-fav-icon');
+
+            if (isFav) {
+                miniIcon.className = 'ph-fill ph-heart text-lg text-rose-500';
+                fpIcon.className = 'ph-fill ph-heart text-xl text-rose-500';
+            } else {
+                miniIcon.className = 'ph ph-heart text-lg text-zinc-400';
+                fpIcon.className = 'ph ph-heart text-xl text-zinc-300';
+            }
+        }
+
+        function openCreatePlaylistModal() {
+            trackIdToAddPlaylist = activeQueue[currentIndex]?.id || null;
+            renderPlaylistModalSelector();
+            document.getElementById('playlist-modal').classList.replace('hidden', 'flex');
+        }
+
+        function openAddToPlaylistModal() {
+            trackIdToAddPlaylist = activeQueue[currentIndex]?.id || null;
+            renderPlaylistModalSelector();
+            document.getElementById('playlist-modal').classList.replace('hidden', 'flex');
+        }
+
+        function openAddToPlaylistForTrack(trackId) {
+            trackIdToAddPlaylist = trackId;
+            renderPlaylistModalSelector();
+            document.getElementById('playlist-modal').classList.replace('hidden', 'flex');
+        }
+
+        function closePlaylistModal() {
+            document.getElementById('playlist-modal').classList.replace('flex', 'hidden');
+        }
+
+        function createNewPlaylist() {
+            const input = document.getElementById('new-playlist-name');
+            const name = input.value.trim();
+            if (!name) return;
+
+            const newPl = { name, songTitles: [] };
+            if (trackIdToAddPlaylist) {
+                const tr = tracks.find(t => t.id === trackIdToAddPlaylist);
+                if (tr) newPl.songTitles.push(tr.title);
+            }
+            playlists.push(newPl);
+            localStorage.setItem('wm_playlists', JSON.stringify(playlists));
+            input.value = '';
+            renderPlaylistModalSelector();
+            renderPlaylistsList();
+            showToast(`Lista "${name}" creada`);
+        }
+
+        function renderPlaylistModalSelector() {
+            const container = document.getElementById('modal-playlists-selector');
+            const targetTrack = tracks.find(t => t.id === trackIdToAddPlaylist);
+
+            if (!playlists.length) {
+                container.innerHTML = `<p class="text-xs text-zinc-400 text-center py-3">Escribe un nombre arriba para crear tu primera lista.</p>`;
+                return;
+            }
+
+            container.innerHTML = playlists.map((pl, idx) => `
+                <button onclick="addTrackToPlaylist(${idx})" class="w-full flex items-center justify-between p-3 rounded-xl bg-surface-700 hover:bg-surface-600 transition text-left">
+                    <div>
+                        <p class="text-xs font-bold">${pl.name}</p>
+                        <p class="text-[10px] text-zinc-400">${pl.songTitles.length} canciones</p>
+                    </div>
+                    <span class="text-xs text-brand font-bold">${targetTrack ? '+ Añadir' : 'Ver'}</span>
+                </button>
+            `).join('');
+        }
+
+        function addTrackToPlaylist(plIndex) {
+            const targetTrack = tracks.find(t => t.id === trackIdToAddPlaylist);
+            if (targetTrack && playlists[plIndex]) {
+                if (!playlists[plIndex].songTitles.includes(targetTrack.title)) {
+                    playlists[plIndex].songTitles.push(targetTrack.title);
+                    localStorage.setItem('wm_playlists', JSON.stringify(playlists));
+                    showToast(`Añadida a "${playlists[plIndex].name}"`);
+                } else {
+                    showToast('Ya está en esa lista');
+                }
+            }
+            renderPlaylistsList();
+            closePlaylistModal();
+        }
+
+        function deletePlaylist(idx) {
+            playlists.splice(idx, 1);
+            localStorage.setItem('wm_playlists', JSON.stringify(playlists));
+            renderPlaylistsList();
+            showToast('Lista eliminada');
+        }
+
+        function addToRecent(title) {
+            recentTitles = [title, ...recentTitles.filter(t => t !== title)].slice(0, 30);
+            localStorage.setItem('wm_recent', JSON.stringify(recentTitles));
+        }
+
+        function clearRecentHistory() {
+            recentTitles = [];
+            localStorage.removeItem('wm_recent');
+            renderRecentList();
+            showToast('Historial reciente limpio');
+        }
+
+        // ==========================================
+        // MOTOR DE REPRODUCCIÓN DE AUDIO Y VIDEO
+        // ==========================================
+        function playSpecificTrack(trackId) {
+            activeQueue = isShuffle ? shuffleArray([...tracks]) : [...tracks];
+            const idx = activeQueue.findIndex(t => t.id === trackId);
+            if (idx !== -1) loadTrack(idx, true);
+        }
+
+        function playRandomAll() {
+            if (!tracks.length) return;
+            isShuffle = true;
+            updateShuffleUI();
+            activeQueue = shuffleArray([...tracks]);
+            loadTrack(0, true);
+            showToast('Modo aleatorio activado');
+        }
+
+        function playFavoritesRandom() {
+            const favTracks = tracks.filter(t => favoritesSet.has(t.title));
+            if (!favTracks.length) {
+                showToast('No tienes canciones en favoritos aún');
+                return;
+            }
+            isShuffle = true;
+            updateShuffleUI();
+            activeQueue = shuffleArray([...favTracks]);
+            loadTrack(0, true);
+            showToast('Reproduciendo favoritos en aleatorio');
+        }
+
+        function shuffleArray(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function loadTrack(index, autoPlay = true) {
+            if (index < 0 || index >= activeQueue.length) return;
+            currentIndex = index;
+            const track = activeQueue[currentIndex];
+
+            audio.src = track.url;
+            audio.load();
+
+            document.getElementById('mini-title').textContent = track.title;
+            document.getElementById('mini-artist').textContent = track.artist;
+            document.getElementById('mini-cover').src = track.cover;
+
+            document.getElementById('fp-title').textContent = track.title;
+            document.getElementById('fp-artist').textContent = track.artist;
+            document.getElementById('fp-album-header').textContent = track.album;
+            document.getElementById('fp-cover').src = track.cover;
+
+            renderLyrics(track);
+            updateFavoriteIcons();
+
+            if ('mediaSession' in navigator) {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: track.title,
+                    artist: track.artist,
+                    album: track.album,
+                    artwork: [{ src: track.cover, sizes: '512x512', type: 'image/png' }]
+                });
+                navigator.mediaSession.setActionHandler('play', togglePlay);
+                navigator.mediaSession.setActionHandler('pause', togglePlay);
+                navigator.mediaSession.setActionHandler('previoustrack', prevTrack);
+                navigator.mediaSession.setActionHandler('nexttrack', nextTrack);
+            }
+
+            if (autoPlay) {
+                audio.play().then(() => {
+                    isPlaying = true;
+                    addToRecent(track.title);
+                    updatePlayIcons();
+                    renderAll();
+                }).catch(() => {});
+            } else {
+                isPlaying = false;
+                updatePlayIcons();
+                renderAll();
+            }
+        }
+
+        function togglePlay() {
+            if (!audio.src) {
+                if (tracks.length > 0) loadTrack(0, true);
+                return;
+            }
+            if (audio.paused) {
+                audio.play();
+                isPlaying = true;
+            } else {
+                audio.pause();
+                isPlaying = false;
+            }
+            updatePlayIcons();
+            renderAll();
+        }
+
+        function updatePlayIcons() {
+            const miniIcon = document.getElementById('mini-play-icon');
+            const fpIcon = document.getElementById('fp-play-icon');
+            const fpCover = document.getElementById('fp-cover');
+
+            if (isPlaying) {
+                miniIcon.className = 'ph-fill ph-pause text-lg';
+                fpIcon.className = 'ph-fill ph-pause text-3xl';
+                fpCover.classList.add('playing-pulse');
+            } else {
+                miniIcon.className = 'ph-fill ph-play text-lg ml-0.5';
+                fpIcon.className = 'ph-fill ph-play text-3xl ml-1';
+                fpCover.classList.remove('playing-pulse');
+            }
+        }
+
+        function nextTrack() {
+            if (!activeQueue.length) return;
+            let nextIdx = (currentIndex + 1) % activeQueue.length;
+            loadTrack(nextIdx, true);
+        }
+
+        function prevTrack() {
+            if (!activeQueue.length) return;
+            if (audio.currentTime > 3) {
+                audio.currentTime = 0;
+                return;
+            }
+            let prevIdx = (currentIndex - 1 + activeQueue.length) % activeQueue.length;
+            loadTrack(prevIdx, true);
+        }
+
+        function toggleShuffle() {
+            isShuffle = !isShuffle;
+            updateShuffleUI();
+            const currentTrack = activeQueue[currentIndex];
+            if (isShuffle) {
+                const others = tracks.filter(t => t.id !== currentTrack?.id);
+                activeQueue = currentTrack ? [currentTrack, ...shuffleArray(others)] : shuffleArray([...tracks]);
+                currentIndex = 0;
+                showToast('Aleatorio activado');
+            } else {
+                activeQueue = [...tracks];
+                currentIndex = activeQueue.findIndex(t => t.id === currentTrack?.id);
+                showToast('Orden normal');
+            }
+        }
+
+        function updateShuffleUI() {
+            const btn = document.getElementById('btn-shuffle');
+            const dot = document.getElementById('shuffle-dot');
+            if (isShuffle) {
+                btn.classList.replace('text-zinc-400', 'text-brand');
+                dot.classList.remove('hidden');
+            } else {
+                btn.classList.replace('text-brand', 'text-zinc-400');
+                dot.classList.add('hidden');
+            }
+        }
+
+        function toggleRepeat() {
+            repeatMode = (repeatMode + 1) % 3;
+            const btn = document.getElementById('btn-repeat');
+            const icon = document.getElementById('repeat-icon');
+            const dot = document.getElementById('repeat-dot');
+
+            if (repeatMode === 0) {
+                btn.className = 'w-11 h-11 rounded-full flex items-center justify-center text-zinc-400 hover:text-white transition relative';
+                icon.className = 'ph-bold ph-repeat text-xl';
+                dot.classList.add('hidden');
+                showToast('Repetición desactivada');
+            } else if (repeatMode === 1) {
+                btn.className = 'w-11 h-11 rounded-full flex items-center justify-center text-brand transition relative';
+                icon.className = 'ph-bold ph-repeat text-xl';
+                dot.classList.remove('hidden');
+                showToast('Repetir lista');
+            } else {
+                btn.className = 'w-11 h-11 rounded-full flex items-center justify-center text-brand transition relative';
+                icon.className = 'ph-bold ph-repeat-once text-xl';
+                dot.classList.remove('hidden');
+                showToast('Repetir esta canción');
+            }
+        }
+
+        audio.addEventListener('timeupdate', () => {
+            if (!audio.duration) return;
+            const pct = (audio.currentTime / audio.duration) * 100;
+            document.getElementById('mini-progress').style.width = `${pct}%`;
+            document.getElementById('fp-seek-slider').value = pct;
+            document.getElementById('fp-current-time').textContent = formatTime(audio.currentTime);
+            document.getElementById('fp-duration').textContent = formatTime(audio.duration);
+            syncLyricsHighlight(audio.currentTime);
+        });
+
+        audio.addEventListener('ended', () => {
+            if (repeatMode === 2) {
+                audio.currentTime = 0;
+                audio.play();
+            } else if (currentIndex < activeQueue.length - 1 || repeatMode === 1) {
+                nextTrack();
+            } else {
+                isPlaying = false;
+                updatePlayIcons();
+            }
+        });
+
+        function seekAudio(pct) {
+            if (!audio.duration) return;
+            audio.currentTime = (pct / 100) * audio.duration;
+        }
+
+        function formatTime(sec) {
+            if (isNaN(sec)) return '0:00';
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return `${m}:${s < 10 ? '0' : ''}${s}`;
+        }
+
+        // Reproductor de Videos Locales
+        function playVideo(videoId) {
+            const vid = videos.find(v => v.id === videoId);
+            if (!vid) return;
+            if (!audio.paused) {
+                audio.pause();
+                isPlaying = false;
+                updatePlayIcons();
+            }
+            const videoPlayer = document.getElementById('local-video-player');
+            document.getElementById('video-modal-title').textContent = vid.title;
+            videoPlayer.src = vid.url;
+            document.getElementById('video-modal').classList.replace('hidden', 'flex');
+            videoPlayer.play();
+        }
+
+        function closeVideoPlayer() {
+            const videoPlayer = document.getElementById('local-video-player');
+            videoPlayer.pause();
+            videoPlayer.src = '';
+            document.getElementById('video-modal').classList.replace('flex', 'hidden');
+        }
+
+        // ==========================================
+        // VISOR DE LETRAS EN PANTALLA
+        // ==========================================
+        function toggleLyricsMode() {
+            isLyricsView = !isLyricsView;
+            const artView = document.getElementById('fp-artwork-view');
+            const lyrView = document.getElementById('fp-lyrics-view');
+            const btnText = document.getElementById('lyrics-btn-text');
+
+            if (isLyricsView) {
+                artView.classList.add('hidden');
+                lyrView.classList.remove('hidden');
+                btnText.textContent = 'Ver Portada';
+            } else {
+                lyrView.classList.add('hidden');
+                artView.classList.remove('hidden');
+                btnText.textContent = 'Ver Letra';
+            }
+        }
+
+        function renderLyrics(track) {
+            const container = document.getElementById('lyrics-container');
+            if (!track || !track.lyrics || !track.lyrics.length) {
+                container.innerHTML = `
+                    <div class="h-full flex flex-col items-center justify-center text-center px-4 space-y-3">
+                        <i class="ph ph-microphone-stage text-4xl text-zinc-500"></i>
+                        <p class="text-xs text-zinc-300 font-semibold">Esta canción aún no tiene letra guardada.</p>
+                        <button onclick="openEditLyricsModal()" class="bg-brand text-black text-xs font-extrabold px-4 py-2 rounded-full">
+                            + Agregar Letra Ahora
+                        </button>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = track.lyrics.map((line, idx) => `
+                <p id="lyric-line-${idx}" class="${lyricsFontSize} font-bold transition-all duration-300 ${line.time !== null ? 'text-zinc-400' : 'text-white/95'} leading-relaxed">
+                    ${line.text}
+                </p>
+            `).join('');
+        }
+
+        function syncLyricsHighlight(currentTime) {
+            const track = activeQueue[currentIndex];
+            if (!track || !track.lyrics || !track.lyrics.some(l => l.time !== null)) return;
+
+            let activeIdx = -1;
+            for (let i = 0; i < track.lyrics.length; i++) {
+                if (track.lyrics[i].time !== null && currentTime >= track.lyrics[i].time) activeIdx = i;
+            }
+
+            track.lyrics.forEach((_, idx) => {
+                const el = document.getElementById(`lyric-line-${idx}`);
+                if (!el) return;
+                if (idx === activeIdx) {
+                    el.className = `${lyricsFontSize} font-extrabold text-brand scale-105 transition-all duration-300 leading-relaxed`;
+                    if (isLyricsView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                    el.className = `${lyricsFontSize} font-bold text-zinc-500 transition-all duration-300 leading-relaxed`;
+                }
+            });
+        }
+
+        function openEditLyricsModal() {
+            const track = activeQueue[currentIndex];
+            if (!track) return;
+            document.getElementById('lyrics-textarea').value = track.lyrics ? track.lyrics.map(l => l.text).join('\n') : '';
+            document.getElementById('lyrics-modal').classList.replace('hidden', 'flex');
+        }
+
+        function closeEditLyricsModal() {
+            document.getElementById('lyrics-modal').classList.replace('flex', 'hidden');
+        }
+
+        function parseRawLyrics(rawText) {
+            return rawText.split('\n').map(l => l.trim()).filter(Boolean).map(text => ({ time: null, text }));
+        }
+
+        function saveCustomLyrics() {
+            const track = activeQueue[currentIndex];
+            if (!track) return;
+            const raw = document.getElementById('lyrics-textarea').value;
+            track.lyrics = parseRawLyrics(raw);
+            localStorage.setItem(`lyrics_${track.title}`, raw);
+            renderLyrics(track);
+            closeEditLyricsModal();
+            showToast('Letra guardada en el dispositivo');
+        }
+
+        // ==========================================
+        // SOPORTE WHATSAPP DIRECTO Y DOCUMENTOS LEGALES
+        // ==========================================
+        function openWhatsAppSupport() {
+            // Redirige directamente al WhatsApp de soporte sin exhibir el número en la interfaz
+            const phone = "584129426196";
+            const msg = encodeURIComponent("Hola, necesito soporte técnico con la aplicación WorkMix Audio.");
+            window.open(`https://wa.me/${phone}?text=${msg}`, '_blank');
+        }
+
+        function openLegalModal(type) {
+            const titleEl = document.getElementById('legal-modal-title');
+            const bodyEl = document.getElementById('legal-modal-body');
+
+            if (type === 'privacy') {
+                titleEl.textContent = 'Política de Privacidad — WorkMix';
+                bodyEl.innerHTML = `
+                    <p><strong>1. Privacidad Total y Funcionamiento Offline:</strong> WorkMix Audio ha sido diseñada bajo el principio de privacidad absoluta. Todos los archivos de audio, videos, carátulas y carpetas que selecciones permanecen exclusivamente dentro de la memoria de tu teléfono.</p>
+                    <p><strong>2. Cero Recolección de Datos:</strong> Esta aplicación no sube tu música a servidores externos, no rastrea tu ubicación ni comparte información personal con terceros o redes publicitarias.</p>
+                    <p><strong>3. Almacenamiento Local:</strong> Únicamente se guardan en el almacenamiento local de tu dispositivo tus preferencias de volumen, letras editadas, canciones marcadas como favoritas y listas de reproducción creadas por ti.</p>
+                    <p><strong>4. Responsable de la Marca:</strong> WorkMix — Desarrollado y administrado por Kevin Alejandro Rodríguez Hernández.</p>
+                `;
+            } else {
+                titleEl.textContent = 'Acuerdo de Usuario — WorkMix';
+                bodyEl.innerHTML = `
+                    <p><strong>1. Aceptación de Uso:</strong> Al utilizar WorkMix Audio, aceptas que la aplicación se proporciona de forma gratuita y libre de anuncios para la reproducción personal de archivos multimedia almacenados localmente en tu dispositivo.</p>
+                    <p><strong>2. Propiedad del Contenido:</strong> El usuario es el único responsable de los archivos de música y video que carga y reproduce dentro de la aplicación desde su almacenamiento interno.</p>
+                    <p><strong>3. Propiedad Intelectual de la Marca:</strong> El nombre <strong>WorkMix</strong>, su logotipo, diseño visual e interfaz pertenecen a su creador Kevin Alejandro Rodríguez Hernández.</p>
+                    <p><strong>4. Soporte y Actualizaciones:</strong> Para asistencia técnica o reporte de mejoras, puedes comunicarte a través del botón oficial de Soporte disponible en la sección de Ajustes.</p>
+                `;
+            }
+            document.getElementById('legal-modal').classList.replace('hidden', 'flex');
+        }
+
+        function closeLegalModal() {
+            document.getElementById('legal-modal').classList.replace('flex', 'hidden');
+        }
+
+        // ==========================================
+        // UTILIDADES GENERALES
+        // ==========================================
+        function openFullPlayer() { document.getElementById('full-player').classList.remove('translate-y-full'); }
+        function closeFullPlayer() { document.getElementById('full-player').classList.add('translate-y-full'); }
+        function escapeQuotes(str) { return str.replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
+
+        function setVolume(val) {
+            audio.volume = val;
+            document.getElementById('volume-label').textContent = `${Math.round(val * 100)}%`;
+        }
+
+        function changeLyricsSize(sizeClass) {
+            lyricsFontSize = sizeClass;
+            const track = activeQueue[currentIndex];
+            if (track) renderLyrics(track);
+        }
+
+        async function toggleWakeLock(enabled) {
+            try {
+                if (enabled && 'wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                } else if (wakeLock) {
+                    await wakeLock.release();
+                    wakeLock = null;
+                }
+            } catch (e) {}
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-[-20px]');
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-[-20px]');
+            }, 2500);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('mini-cover').src = WORKMIX_DEFAULT_COVER;
+            document.getElementById('fp-cover').src = WORKMIX_DEFAULT_COVER;
+            loadDemoTracks();
+            toggleWakeLock(true);
+        });
+    </script>
+</body>
+</html>
